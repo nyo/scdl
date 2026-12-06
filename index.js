@@ -86,48 +86,93 @@ window.addEventListener("beforeunload", () => {
 });
 
 /**
- * Writes the metadata into the track buffer as ID3v2.3 tags, then saves
- * it as an mp3 file.
+ * Reads the add-on's settings, or the defaults when storage fails.
+ * @returns {Promise<typeof SCDL__FORMAT_DEFAULTS>}
+ */
+const readSettings = async () => {
+  try {
+    return await browser.storage.sync.get(SCDL__FORMAT_DEFAULTS);
+  } catch (err) {
+    logger.error("Failed to read settings, using defaults.", err);
+    return SCDL__FORMAT_DEFAULTS;
+  }
+};
+
+/**
+ * The track's details that the file name and the ID3 tags use. Each is
+ * an empty string when SoundCloud gives none.
+ * @typedef {object} TrackDetails
+ * @property {string} artist
+ * @property {string} title
+ * @property {string} year the year, or a full date
+ * @property {string} genre
+ * @property {string} album
+ * @property {string} username
+ * @property {string} comment the track description
+ */
+
+/**
+ * Reads a track's details from its SoundCloud metadata.
+ * @param {object} metadata
+ * @returns {TrackDetails}
+ */
+const readTrackDetails = (metadata) => {
+  return {
+    artist:
+      metadata.publisher_metadata?.artist || metadata.user?.username || "",
+    title: metadata.publisher_metadata?.release_title || metadata.title || "",
+    year: metadata.release_date || metadata.created_at?.split("-")?.[0] || "",
+    genre: metadata.genre || "",
+    album: metadata.publisher_metadata?.album_title || "",
+    username: metadata.user?.username || "",
+    comment: metadata.description || "",
+  };
+};
+
+/**
+ * Builds the file name, without extension, from the filename format
+ * settings.
+ * @param {TrackDetails} details
+ * @param {{format: string, lowercase: boolean}} settings
+ * @returns {string}
+ */
+const buildFilename = (details, settings) => {
+  let filename = applyFormat(settings.format, details);
+
+  if (settings.lowercase) {
+    filename = filename.toLowerCase();
+  }
+
+  return sanitizeFilename(filename) || "untitled";
+};
+
+/**
+ * Writes the metadata into the mp3 buffer as ID3v2.3 tags.
  * @see https://github.com/egoroof/browser-id3-writer?tab=readme-ov-file#supported-frames
- * @param {ArrayBuffer} trackBuffer
+ * @param {ArrayBuffer} mp3Buffer
  * @param {ArrayBuffer} artworkBuffer
  * @param {object} metadata
+ * @param {TrackDetails} details
  * @param {string} [encoder] set when the add-on encoded the mp3 itself
+ * @returns {Blob} the tagged mp3
  */
-const tagAndSaveTrack = async (
-  trackBuffer,
-  artworkBuffer,
-  metadata,
-  encoder
-) => {
-  const writer = new ID3Writer(trackBuffer);
+const writeId3Tags = (mp3Buffer, artworkBuffer, metadata, details, encoder) => {
+  const writer = new ID3Writer(mp3Buffer);
 
-  const songArtist =
-    metadata.publisher_metadata?.artist || metadata.user?.username;
-
-  if (songArtist) {
-    writer.setFrame("TPE1", [songArtist]);
+  if (details.artist) {
+    writer.setFrame("TPE1", [details.artist]);
   }
 
-  const songTitle =
-    metadata.publisher_metadata?.release_title || metadata.title;
-
-  if (songTitle) {
-    writer.setFrame("TIT2", songTitle);
+  if (details.title) {
+    writer.setFrame("TIT2", details.title);
   }
 
-  // the year, or a full date
-  const albumReleaseYear =
-    metadata.release_date || metadata.created_at?.split("-")?.[0];
-
-  if (albumReleaseYear) {
-    writer.setFrame("TYER", albumReleaseYear);
+  if (details.year) {
+    writer.setFrame("TYER", details.year);
   }
 
-  const songGenre = metadata.genre;
-
-  if (songGenre) {
-    writer.setFrame("TCON", [songGenre]);
+  if (details.genre) {
+    writer.setFrame("TCON", [details.genre]);
   }
 
   const songComposer = metadata.publisher_metadata?.writer_composer;
@@ -150,12 +195,10 @@ const tagAndSaveTrack = async (
     });
   }
 
-  const songDescription = metadata.description;
-
-  if (songDescription) {
+  if (details.comment) {
     writer.setFrame("COMM", {
       description: "",
-      text: songDescription,
+      text: details.comment,
     });
   }
 
@@ -165,33 +208,7 @@ const tagAndSaveTrack = async (
 
   writer.addTag();
 
-  let settings;
-  try {
-    settings = await browser.storage.sync.get(SCDL__FORMAT_DEFAULTS);
-  } catch (err) {
-    logger.error("Failed to read settings, using defaults.", err);
-    settings = SCDL__FORMAT_DEFAULTS;
-  }
-
-  const tokenData = {
-    artist: songArtist || "",
-    title: songTitle || "",
-    year: albumReleaseYear || "",
-    genre: songGenre || "",
-    album: metadata.publisher_metadata?.album_title || "",
-    username: metadata.user?.username || "",
-    comment: songDescription || "",
-  };
-
-  let filename = applyFormat(settings.format, tokenData);
-
-  if (settings.lowercase) {
-    filename = filename.toLowerCase();
-  }
-
-  filename = sanitizeFilename(filename) || "untitled";
-
-  saveAs(writer.getBlob(), `${filename}.mp3`);
+  return writer.getBlob();
 };
 
 /**
@@ -238,33 +255,27 @@ const fetchHlsMedia = async (playlistUrl, fetchUrl) => {
 };
 
 /**
- * Resolves the track with an mp3 'hls' transcoding.
+ * Fetches the track's audio from an mp3 'hls' transcoding.
  * @param {string} trackUrl
- * @param {ArrayBuffer} artworkBuffer
- * @param {object} metadata
+ * @returns {Promise<ArrayBuffer>}
  */
-const resolveHlsBuffer = async (trackUrl, artworkBuffer, metadata) => {
-  const trackBuffer = await fetchHlsMedia(trackUrl, (url) => fetch(url));
-
-  await tagAndSaveTrack(trackBuffer, artworkBuffer, metadata);
+const resolveHlsBuffer = async (trackUrl) => {
+  return fetchHlsMedia(trackUrl, (url) => fetch(url));
 };
 
 /**
- * Resolves the track with a 'progressive' transcoding.
+ * Fetches the track's audio from a 'progressive' transcoding.
  * @param {string} trackUrl
- * @param {ArrayBuffer} artworkBuffer
- * @param {object} metadata
+ * @returns {Promise<ArrayBuffer>}
  */
-const resolveProgressiveBuffer = async (trackUrl, artworkBuffer, metadata) => {
+const resolveProgressiveBuffer = async (trackUrl) => {
   const trackRes = await fetch(trackUrl);
 
   if (trackRes.status !== 200) {
     throw new Error("Error while fetching 'progressive' track URL...");
   }
 
-  const trackBuffer = await trackRes.arrayBuffer();
-
-  await tagAndSaveTrack(trackBuffer, artworkBuffer, metadata);
+  return trackRes.arrayBuffer();
 };
 
 /**
@@ -427,34 +438,27 @@ const encodeMp3 = async (audioBuffer, onProgress) => {
 };
 
 /**
- * Resolves the track with an AAC 'hls' transcoding: fetches its
- * segments, decodes the joined file (fragmented MP4) with the browser's
- * own AAC decoder, then encodes it to mp3.
+ * Fetches the track's audio from an AAC 'hls' transcoding, as one
+ * fragmented MP4 file.
+ *
+ * Uses content.fetch, which sends the page's Origin header. Without it,
+ * the CDN sends no CORS headers and Firefox blocks the response.
  * @param {string} playlistUrl
- * @param {ArrayBuffer} artworkBuffer
- * @param {object} metadata
- * @param {(message: string, percent?: number) => void} onProgress
+ * @returns {Promise<ArrayBuffer>}
  */
-const resolveAacHlsBuffer = async (
-  playlistUrl,
-  artworkBuffer,
-  metadata,
-  onProgress
-) => {
-  const title = shortenTitle(metadata.title || "track");
+const resolveAacHlsBuffer = async (playlistUrl) => {
+  return fetchHlsMedia(playlistUrl, (url) => content.fetch(url));
+};
 
-  onProgress(`Downloading “${title}”…`);
-
-  // fetched the way the page itself does. The CDN only sends CORS
-  // headers when the request carries an Origin header. In Firefox MV2,
-  // the content script's own fetch sends none, and the CDN's domain
-  // isn't in the add-on's permissions, so Firefox blocks the response
-  // with a NetworkError. content.fetch sends the request as the page
-  // would, with its Origin
-  const aacBuffer = await fetchHlsMedia(playlistUrl, (url) =>
-    content.fetch(url)
-  );
-
+/**
+ * Decodes an AAC file (fragmented MP4) with the browser's own AAC
+ * decoder, then encodes it to mp3.
+ * @param {ArrayBuffer} aacBuffer
+ * @param {string} title shortened, for the progress messages
+ * @param {(message: string, percent?: number) => void} onProgress
+ * @returns {Promise<ArrayBuffer>}
+ */
+const convertAacToMp3 = async (aacBuffer, title, onProgress) => {
   onProgress(`Decoding “${title}”…`);
 
   let audioBuffer;
@@ -473,7 +477,8 @@ const resolveAacHlsBuffer = async (
   }
 
   let lastPercent;
-  const mp3Buffer = await encodeMp3(audioBuffer, (ratio) => {
+
+  return encodeMp3(audioBuffer, (ratio) => {
     const percent = Math.floor(ratio * 100);
 
     if (percent !== lastPercent) {
@@ -481,8 +486,6 @@ const resolveAacHlsBuffer = async (
       onProgress(`Converting “${title}” to mp3… ${percent}%`, percent);
     }
   });
-
-  await tagAndSaveTrack(mp3Buffer, artworkBuffer, metadata, MP3_ENCODER_TAG);
 };
 
 /**
@@ -1060,8 +1063,8 @@ const withClientId = (url) => {
 };
 
 /**
- * Gets the track URL, resolves its metadata, tags it and saves it as an
- * mp3 file.
+ * Gets the track URL, resolves its metadata and its audio, tags it and
+ * saves it as an mp3 file.
  * @param {HTMLElement} buttonElement
  * @param {(message: string, percent?: number) => void} onProgress
  */
@@ -1079,30 +1082,36 @@ const downloadTrack = async (buttonElement, onProgress) => {
     logger.error(err);
   }
 
+  let mp3Buffer;
+  let encoder;
+
   // AAC first: it is HLS too, and its signed playlist URL takes no
   // client_id, unlike the two mp3 endpoints
   if (isAacHlsFormat(streamData)) {
-    await resolveAacHlsBuffer(
-      streamData.url,
-      artworkBuffer,
-      resolveData,
-      onProgress
-    );
+    const title = shortenTitle(resolveData.title || "track");
+
+    onProgress(`Downloading “${title}”…`);
+
+    const aacBuffer = await resolveAacHlsBuffer(streamData.url);
+
+    mp3Buffer = await convertAacToMp3(aacBuffer, title, onProgress);
+    encoder = MP3_ENCODER_TAG;
   } else if (streamData.protocol === "progressive") {
-    await resolveProgressiveBuffer(
-      withClientId(streamData.url),
-      artworkBuffer,
-      resolveData
-    );
+    mp3Buffer = await resolveProgressiveBuffer(withClientId(streamData.url));
   } else if (streamData.protocol === "hls") {
-    await resolveHlsBuffer(
-      withClientId(streamData.url),
-      artworkBuffer,
-      resolveData
-    );
+    mp3Buffer = await resolveHlsBuffer(withClientId(streamData.url));
   } else {
     throw new Error("Failed to resolve track: Unknown protocol.");
   }
+
+  const settings = await readSettings();
+  const details = readTrackDetails(resolveData);
+  const filename = buildFilename(details, settings);
+
+  saveAs(
+    writeId3Tags(mp3Buffer, artworkBuffer, resolveData, details, encoder),
+    `${filename}.mp3`
+  );
 };
 
 /**
