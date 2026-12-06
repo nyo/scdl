@@ -1160,7 +1160,8 @@ const withClientId = (url) => {
 
 /**
  * Gets the track URL, resolves its metadata and its audio, tags it and
- * saves it as an mp3 file.
+ * saves it as an mp3 file. With the m4a setting on, an AAC track is
+ * saved as is, as an m4a file with no tags.
  * @param {HTMLElement} buttonElement
  * @param {(message: string, percent?: number) => void} onProgress
  */
@@ -1168,15 +1169,9 @@ const downloadTrack = async (buttonElement, onProgress) => {
   const trackURL = getTrackURL(buttonElement);
   const resolveData = await resolveTrack(trackURL);
   const streamData = await fetchStreamData(resolveData?.media?.transcodings);
-
-  let artworkBuffer;
-  try {
-    artworkBuffer = await resolveArtworkBuffer(
-      resolveData?.artwork_url || resolveData?.user?.avatar_url
-    );
-  } catch (err) {
-    logger.error(err);
-  }
+  const settings = await readSettings();
+  const details = readTrackDetails(resolveData);
+  const filename = buildFilename(details, settings);
 
   let mp3Buffer;
   let encoder;
@@ -1190,6 +1185,18 @@ const downloadTrack = async (buttonElement, onProgress) => {
 
     const aacBuffer = await resolveAacHlsBuffer(streamData.url);
 
+    if (settings.m4a) {
+      // the file still plays without its duration
+      try {
+        setMp4Duration(aacBuffer, resolveData.duration);
+      } catch (err) {
+        logger.error("Failed to write the m4a duration.", err);
+      }
+
+      saveAs(new Blob([aacBuffer], { type: "audio/mp4" }), `${filename}.m4a`);
+      return;
+    }
+
     mp3Buffer = await convertAacToMp3(aacBuffer, title, onProgress);
     encoder = MP3_ENCODER_TAG;
   } else if (streamData.protocol === "progressive") {
@@ -1200,9 +1207,14 @@ const downloadTrack = async (buttonElement, onProgress) => {
     throw new Error("Failed to resolve track: Unknown protocol.");
   }
 
-  const settings = await readSettings();
-  const details = readTrackDetails(resolveData);
-  const filename = buildFilename(details, settings);
+  let artworkBuffer;
+  try {
+    artworkBuffer = await resolveArtworkBuffer(
+      resolveData?.artwork_url || resolveData?.user?.avatar_url
+    );
+  } catch (err) {
+    logger.error(err);
+  }
 
   saveAs(
     writeId3Tags(mp3Buffer, artworkBuffer, resolveData, details, encoder),
