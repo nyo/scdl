@@ -3,6 +3,7 @@
 const SCDL__FORMAT_DEFAULTS = {
   format: "{artist} - {title}",
   lowercase: false,
+  m4a: false,
 };
 
 const applyFormat = (format, data) => {

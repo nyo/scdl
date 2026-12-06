@@ -12,6 +12,7 @@ const EXAMPLE_DATA = {
 
 const formatInput = document.getElementById("format");
 const lowercaseCheckbox = document.getElementById("lowercase");
+const m4aCheckbox = document.getElementById("m4a");
 const previewText = document.getElementById("preview-text");
 const saveButton = document.getElementById("save");
 const saveStatus = document.getElementById("save-status");
@@ -38,13 +39,16 @@ const updatePreview = () => {
     filename = filename.toLowerCase();
   }
 
-  previewText.textContent = filename + ".mp3";
+  const extension = m4aCheckbox.checked ? "m4a" : "mp3";
+
+  previewText.textContent = `${filename}.${extension}`;
 };
 
 const saveSettings = () => {
   const settings = {
     format: formatInput.value || SCDL__FORMAT_DEFAULTS.format,
     lowercase: lowercaseCheckbox.checked,
+    m4a: m4aCheckbox.checked,
   };
 
   browser.storage.sync
@@ -62,12 +66,14 @@ const loadSettings = () => {
     .then((settings) => {
       formatInput.value = settings.format;
       lowercaseCheckbox.checked = settings.lowercase;
+      m4aCheckbox.checked = settings.m4a;
       updatePreview();
     })
     .catch((error) => {
       // back to the defaults, and tell the user
       formatInput.value = SCDL__FORMAT_DEFAULTS.format;
       lowercaseCheckbox.checked = SCDL__FORMAT_DEFAULTS.lowercase;
+      m4aCheckbox.checked = SCDL__FORMAT_DEFAULTS.m4a;
       updatePreview();
 
       const errorMsg = error?.message || String(error);
@@ -77,6 +83,7 @@ const loadSettings = () => {
 
 formatInput.addEventListener("input", updatePreview);
 lowercaseCheckbox.addEventListener("change", updatePreview);
+m4aCheckbox.addEventListener("change", updatePreview);
 saveButton.addEventListener("click", saveSettings);
 
 updatePreview();

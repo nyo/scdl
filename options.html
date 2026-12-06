@@ -72,6 +72,10 @@
         word-break: break-all;
       }
 
+      .setting-section-option {
+        margin-top: 8px;
+      }
+
       .setting-section-save-container {
         margin-top: 4px;
         display: flex;
@@ -133,6 +137,14 @@
       </div>
       <div class="setting-section-hint">
         Preview: <code id="preview-text"></code>
+      </div>
+      <div class="setting-section-option">
+        <input type="checkbox" id="m4a" />
+        <label for="m4a">Save as m4a, without converting to mp3</label>
+      </div>
+      <div class="setting-section-hint">
+        m4a files have no tags: no title, artist or artwork. Tracks that
+        SoundCloud still serves as mp3 stay mp3.
       </div>
       <div class="setting-section-save-container">
         <button id="save">Save</button>

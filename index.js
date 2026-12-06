@@ -438,6 +438,102 @@ const encodeMp3 = async (audioBuffer, onProgress) => {
 };
 
 /**
+ * Finds a box of an MP4 file by its path from the top level, such as
+ * ["moov", "mvhd"], and returns its offset, or -1 when it is missing.
+ * @param {DataView} view
+ * @param {string[]} path
+ * @param {number} [start] where the search starts, the file's start by default
+ * @param {number} [end] where the search ends, the file's end by default
+ * @returns {number}
+ */
+const findMp4Box = (view, path, start = 0, end = view.byteLength) => {
+  let offset = start;
+
+  while (offset + 8 <= end) {
+    const size = view.getUint32(offset);
+
+    // 0 and 1 are special sizes, which the boxes read here never use
+    if (size < 8) {
+      return -1;
+    }
+
+    const type = String.fromCharCode(
+      ...new Uint8Array(view.buffer, view.byteOffset + offset + 4, 4)
+    );
+
+    if (type === path[0]) {
+      if (path.length === 1) {
+        return offset;
+      }
+
+      // the box's children follow its 8-byte header
+      const childStart = offset + 8;
+      const childEnd = Math.min(offset + size, end);
+
+      return findMp4Box(view, path.slice(1), childStart, childEnd);
+    }
+
+    offset += size;
+  }
+
+  return -1;
+};
+
+/**
+ * Writes the track's duration into the header of a fragmented MP4 file,
+ * in place.
+ *
+ * SoundCloud's AAC stream leaves the four duration fields at 0. Players
+ * read different ones: VLC's playlist reads mvhd, Apple Music's library
+ * one of the other three. A missing box, or one with 64-bit fields
+ * (version 1), is left as is: the file still plays. Byte offsets are
+ * those of version 0 boxes in ISO/IEC 14496-12.
+ * @param {ArrayBuffer} buffer
+ * @param {number} durationMs
+ */
+const setMp4Duration = (buffer, durationMs) => {
+  const view = new DataView(buffer);
+
+  const isVersion0 = (box) => {
+    return box !== -1 && view.getUint8(box + 8) === 0;
+  };
+
+  // a timescale is in units per second
+  const toUnits = (timescale) => {
+    return Math.round((durationMs * timescale) / 1000);
+  };
+
+  // tkhd and elst use the movie timescale, from mvhd
+  const mvhd = findMp4Box(view, ["moov", "mvhd"]);
+
+  if (isVersion0(mvhd)) {
+    const movieDuration = toUnits(view.getUint32(mvhd + 20));
+
+    view.setUint32(mvhd + 24, movieDuration);
+
+    const tkhd = findMp4Box(view, ["moov", "trak", "tkhd"]);
+
+    if (isVersion0(tkhd)) {
+      view.setUint32(tkhd + 28, movieDuration);
+    }
+
+    // only a single edit, which covers the whole track
+    const elst = findMp4Box(view, ["moov", "trak", "edts", "elst"]);
+
+    if (isVersion0(elst) && view.getUint32(elst + 12) === 1) {
+      view.setUint32(elst + 16, movieDuration);
+    }
+  }
+
+  // mdhd has its own timescale, the sample rate
+  const mdhd = findMp4Box(view, ["moov", "trak", "mdia", "mdhd"]);
+
+  if (isVersion0(mdhd)) {
+    view.setUint32(mdhd + 24, toUnits(view.getUint32(mdhd + 20)));
+  }
+};
+
+/**
  * Fetches the track's audio from an AAC 'hls' transcoding, as one
  * fragmented MP4 file.
  *
