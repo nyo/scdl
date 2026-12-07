@@ -31,6 +31,7 @@ https://addons.mozilla.org/firefox/addon/scdl
 - ✅ A button on every track: track page, playlists, likes, search results
 - ✅ Works on private tracks opened through their secret link
 - ✅ Custom file name format (Preferences tab in `about:addons`)
+- ✅ m4a instead of mp3, as an option (faster, same quality as on SoundCloud, but no tags or artwork)
 
 <details>
 <summary><b>ID3v2.3 frames</b> (metadata/tags)</summary>
@@ -52,13 +53,14 @@ https://addons.mozilla.org/firefox/addon/scdl
 ## How it works
 
 The file is built in your browser, straight from SoundCloud. Nothing goes through any other server.
-The add-on only asks for access to `soundcloud.com` and `sndcdn.com` (SoundCloud's CDN), and for storage to keep your filename format.
+The add-on only asks for access to `soundcloud.com` and `sndcdn.com` (SoundCloud's CDN), and for storage to keep your settings.
 
 No background process, ~130 KB.
 
 SoundCloud now serves most tracks only as AAC. The add-on then decodes the AAC with your browser's own decoder and encodes it to mp3 with [LAME](https://lame.sourceforge.io) compiled to WebAssembly; a box in the bottom right corner shows the progress.
+With the m4a option on, the add-on skips both steps and saves the AAC as an m4a file.
 
-Measured in Firefox on a MacBook Pro M5 Pro:
+Conversion to mp3, measured in Firefox on a MacBook Pro M5 Pro:
 
 | Track length | Time |
 | ------------ | ---- |
