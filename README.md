@@ -60,7 +60,7 @@ No background process, ~130 KB.
 SoundCloud now serves most tracks only as AAC. The add-on then decodes the AAC with your browser's own decoder and encodes it to mp3 with [LAME](https://lame.sourceforge.io) compiled to WebAssembly; a box in the bottom right corner shows the progress.
 With the m4a option on, the add-on skips both steps and saves the AAC as an m4a file.
 
-Measured in Firefox on a MacBook Pro M5 Pro:
+Conversion to mp3, measured in Firefox on a MacBook Pro M5 Pro:
 
 | Track length | Time |
 | ------------ | ---- |
