@@ -2,7 +2,7 @@
   "manifest_version": 2,
   "name": "SoundCloud Downloader",
   "version": "2.11",
-  "description": "Download SoundCloud songs as mp3s with normalized metadata.",
+  "description": "Download SoundCloud songs as tagged mp3s.",
   "homepage_url": "https://github.com/nyo/scdl",
   "browser_specific_settings": {
     "gecko": {
