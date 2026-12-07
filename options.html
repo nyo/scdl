@@ -89,6 +89,16 @@
         background: var(--surface);
       }
 
+      /* read by a screen reader, not drawn */
+      .visually-hidden {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+
       .preview {
         padding: 8px 10px;
         border-radius: 4px;
@@ -240,7 +250,10 @@
         <code>{username}</code>
         <code>{comment}</code>
       </p>
-      <p class="preview" id="preview-text"></p>
+      <p class="preview">
+        <span class="visually-hidden">Preview:</span>
+        <span id="preview-text"></span>
+      </p>
     </section>
     <div class="list">
       <label class="row">
