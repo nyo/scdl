@@ -220,6 +220,11 @@ const writeId3Tags = (mp3Buffer, artworkBuffer, metadata, details, encoder) => {
  * EXT-X-MAP tag names an init segment, which goes first: for fragmented
  * MP4, it holds the moov box the decoder needs. trim() also drops the
  * "\r" of CRLF line endings.
+ *
+ * An EXT-X-KEY tag with a method other than NONE means the segments are
+ * encrypted (RFC 8216, section 4.3.2.4): the playlist is refused.
+ * @see https://www.rfc-editor.org/rfc/rfc8216.html#section-4.3.2.4
+ *
  * @param {string} playlistUrl
  * @param {(url: string) => Promise<Response>} fetchUrl the add-on's own
  *   fetch, or the page's (content.fetch) for a CDN outside its permissions
@@ -233,6 +238,11 @@ const fetchHlsMedia = async (playlistUrl, fetchUrl) => {
   }
 
   const playlist = await playlistRes.text();
+
+  if (/^#EXT-X-KEY:(?!.*METHOD=NONE)/m.test(playlist)) {
+    throw new Error(DRM_ERROR_MESSAGE);
+  }
+
   const initUri = playlist.match(/#EXT-X-MAP:.*URI="([^"]+)"/)?.[1];
   const segmentUris = playlist
     .split("\n")
@@ -480,6 +490,20 @@ const findMp4Box = (view, path, start = 0, end = view.byteLength) => {
 };
 
 /**
+ * Checks whether a buffer holds a fragmented MP4 file with its header
+ * (moov box) and at least one fragment of audio (moof box).
+ * @param {ArrayBuffer} buffer
+ * @returns {boolean}
+ */
+const isFragmentedMp4 = (buffer) => {
+  const view = new DataView(buffer);
+
+  return (
+    findMp4Box(view, ["moov"]) !== -1 && findMp4Box(view, ["moof"]) !== -1
+  );
+};
+
+/**
  * Writes the track's duration into the header of a fragmented MP4 file,
  * in place.
  *
@@ -606,6 +630,7 @@ const resolveArtworkBuffer = async (artworkUrl) => {
  * either no candidate transcoding was ever advertised, or candidates
  * existed and every endpoint 404'd. The user reads the same message for
  * both, since the outcome is the same. The logs keep the distinction.
+ * fetchHlsMedia throws it for a playlist whose segments are encrypted.
  */
 const DRM_ERROR_MESSAGE =
   "This track is now copy-protected by SoundCloud (like a Netflix show or Spotify song) and can't be downloaded :(";
@@ -1186,6 +1211,10 @@ const downloadTrack = async (buttonElement, onProgress) => {
     const aacBuffer = await resolveAacHlsBuffer(streamData.url);
 
     if (settings.m4a) {
+      if (!isFragmentedMp4(aacBuffer)) {
+        throw new Error("The AAC stream is not a complete MP4 file.");
+      }
+
       // the file still plays without its duration
       try {
         setMp4Duration(aacBuffer, resolveData.duration);
