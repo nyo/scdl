@@ -27,10 +27,12 @@ https://addons.mozilla.org/firefox/addon/scdl
 
 ## Features
 
-- ✅ Tagged mp3, artwork included
+- ✅ Download tagged mp3: artwork, title, artist, composer, genre, year, description, SoundCloud link
 - ✅ A button on every track: track page, playlists, likes, search results
+- ✅ Works without a SoundCloud account
 - ✅ Works on private tracks opened through their secret link
-- ✅ Custom file name format (Preferences tab in `about:addons`)
+- ✅ Works in every SoundCloud language
+- ✅ Custom file name format (see Preferences tab in `about:addons`)
 - ✅ m4a instead of mp3, as an option (faster, same quality as on SoundCloud, but no tags or artwork)
 
 <details>
@@ -52,13 +54,13 @@ https://addons.mozilla.org/firefox/addon/scdl
 
 ## How it works
 
-The file is built in your browser, straight from SoundCloud. Nothing goes through any other server.
+The audio file is built in your browser, straight from SoundCloud. Nothing goes through any other server. No background process, ~140 KB.
+
 The add-on only asks for access to `soundcloud.com` and `sndcdn.com` (SoundCloud's CDN), and for storage to keep your settings.
 
-No background process, ~130 KB.
+## mp3 or m4a
 
-SoundCloud now serves most tracks only as AAC. The add-on then decodes the AAC with your browser's own decoder and encodes it to mp3 with [LAME](https://lame.sourceforge.io) compiled to WebAssembly; a box in the bottom right corner shows the progress.
-With the m4a option on, the add-on skips both steps and saves the AAC as an m4a file.
+SoundCloud now serves most tracks only as AAC. By default, the add-on converts it to mp3 in your browser with [LAME](https://lame.sourceforge.io) compiled to WebAssembly. A box in the bottom right corner shows the progress. With the m4a option on, the add-on skips the conversion and saves the AAC as it is.
 
 Conversion to mp3, measured in Firefox on a MacBook Pro M5 Pro:
 
@@ -74,7 +76,7 @@ Conversion to mp3, measured in Firefox on a MacBook Pro M5 Pro:
 
 - One track at a time: no bulk download of a playlist or album.
 - Since May 2026, SoundCloud locks some tracks behind DRM: no extension can download those, and the add-on says so instead of saving a broken file.
-- Since October 2026, SoundCloud no longer serves mp3 for most tracks and streams AAC at 160 kbps instead. The add-on encodes it to mp3 at 320 kbps to lose as little as possible in the second encoding.
+- Since October 2026, SoundCloud no longer serves mp3 for most tracks and streams AAC at 160 kbps instead. By default, the add-on encodes it to mp3 at 320 kbps to lose as little as possible in the second encoding. Tracks SoundCloud still serves as mp3 are saved as they are.
 
 If you encounter any issues, bugs, or have suggestions, please report them on the [GitHub Issues](https://github.com/nyo/scdl/issues) page!
 
